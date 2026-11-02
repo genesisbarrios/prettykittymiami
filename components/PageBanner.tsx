@@ -18,7 +18,7 @@ export default function PageBanner({
         fill
         priority
         sizes="100vw"
-        className="object-cover"
+        className="object-cover animate-banner-zoom"
       />
       <div className="absolute inset-0 bg-black/60" />
 
