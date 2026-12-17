@@ -6,11 +6,14 @@ import config from "@/config";
 import { InternalAnalyticsCards, WebsiteAnalytics } from "@/components/admin/AnalyticsPanels";
 
 import SiteQrCode from "@/components/admin/SiteQrCode";
+import PhoneActions from "@/components/admin/PhoneActions";
 interface Subscriber {
   _id: string;
   name?: string;
   email: string;
   phone?: string;
+  calledAt?: string | null;
+  textedAt?: string | null;
   message?: string;
   source: string;
   interestedAdopting?: boolean;
@@ -304,6 +307,8 @@ export default function AdminPage() {
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [subscriberSearch, setSubscriberSearch] = useState("");
   const [subscriberSourceFilter, setSubscriberSourceFilter] = useState("all");
+  // Call / Text follow-up filter (calledAt / textedAt set from the Phone column).
+  const [subscriberFollowUpFilter, setSubscriberFollowUpFilter] = useState("all");
   const [subscriberPage, setSubscriberPage] = useState(1);
   const [subscriberPageSize, setSubscriberPageSize] = useState(10);
   const [showResendCampaign, setShowResendCampaign] = useState(false);
@@ -579,12 +584,19 @@ export default function AdminPage() {
     const q = subscriberSearch.trim().toLowerCase();
     return subscribers.filter((s) => {
       if (subscriberSourceFilter !== "all" && s.source !== subscriberSourceFilter) return false;
+      if (subscriberFollowUpFilter !== "all") {
+        const hasPhone = (s.phone || "").replace(/\D/g, "").length >= 7;
+        if (subscriberFollowUpFilter === "called" && !s.calledAt) return false;
+        if (subscriberFollowUpFilter === "not_called" && (s.calledAt || !hasPhone)) return false;
+        if (subscriberFollowUpFilter === "texted" && !s.textedAt) return false;
+        if (subscriberFollowUpFilter === "not_texted" && (s.textedAt || !hasPhone)) return false;
+      }
       if (!q) return true;
       return [s.name, s.email, s.phone, s.message].some((v) => (v || "").toLowerCase().includes(q));
     });
-  }, [subscribers, subscriberSearch, subscriberSourceFilter]);
+  }, [subscribers, subscriberSearch, subscriberSourceFilter, subscriberFollowUpFilter]);
 
-  const isFiltered = subscriberSearch.trim() !== "" || subscriberSourceFilter !== "all";
+  const isFiltered = subscriberSearch.trim() !== "" || subscriberSourceFilter !== "all" || subscriberFollowUpFilter !== "all";
 
   // Main table pagination — 10 rows by default. Search, Select All, and bulk
   // actions still cover every filtered row, not just the current page.
@@ -597,7 +609,7 @@ export default function AdminPage() {
 
   useEffect(() => {
     setSubscriberPage(1);
-  }, [subscriberSearch, subscriberSourceFilter, subscriberPageSize]);
+  }, [subscriberSearch, subscriberSourceFilter, subscriberFollowUpFilter, subscriberPageSize]);
 
   const toggleSelected = (id: string) => {
     setSelectedSubscriberIds((prev) => {
@@ -1078,6 +1090,21 @@ export default function AdminPage() {
                 </option>
               ))}
             </select>
+            <select
+              value={subscriberFollowUpFilter}
+              onChange={(e) => {
+                setSubscriberFollowUpFilter(e.target.value);
+                clearSelection();
+              }}
+              className="select select-bordered select-sm"
+              aria-label="Filter by called or texted"
+            >
+              <option value="all">All calls & texts</option>
+              <option value="called">Called</option>
+              <option value="not_called">Not called</option>
+              <option value="texted">Texted</option>
+              <option value="not_texted">Not texted</option>
+            </select>
             {isFiltered && (
               <span className="text-sm text-base-content/60">
                 Showing {visibleSubscribers.length} of {subscribers.length}
@@ -1159,7 +1186,14 @@ export default function AdminPage() {
                     </td>
                     <td>{s.name || "—"}</td>
                     <td>{s.email}</td>
-                    <td>{s.phone || "—"}</td>
+                    <td>
+                      {s.phone || "—"}
+                      <PhoneActions
+                        subscriber={s}
+                        password={password}
+                        onUpdated={(u) => setSubscribers((prev) => prev.map((x) => (x._id === u._id ? u : x)))}
+                      />
+                    </td>
                     <td>
                       <span className="badge badge-sm">{SOURCE_LABELS[s.source] || s.source}</span>
                     </td>
